@@ -1,0 +1,206 @@
+###########################################################################
+##
+## KPDA Neutrino trunk on the OrangePi PC Allwinner H3 (ARMv7 Cortex-A7 QuadCore) Board
+## ВАРИАНТ ДЛЯ ЭКСПЕРИМЕНТА SOS-014: исходный orangepi.build (BSP release-2021) плюс
+##   1) [module=aps] в строке запуска ядра;
+##   2) утилита aps;
+##   3) программы критического эксперимента в /opt/bin (critobs, hog, tickinfo, скрипты).
+## ЧЕРНОВИК: mkifs не запускался. Перед сборкой сделать diff с orangepi.build из вашего BSP
+## и заменить HOSTDIR на каталог с ARM-сборкой (critobs, hog, tickinfo, run_series.sh, board_plan.sh).
+##
+###########################################################################
+
+[image=0x41000000]
+[virtual=armle-v7,raw] .bootstrap = {
+
+startup-orangepi -vvv
+
+[module=aps] PATH=:/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin LD_LIBRARY_PATH=:/proc/boot:/lib:/usr/lib:/lib/dll procnto-smp -vvv -ae
+}
+
+[+script] .script = {
+# Initialise the console
+procmgr_symlink ../../proc/boot/libc.so.3 /usr/lib/ldqnx.so.2
+
+display_msg Welcome to KPDA Neutrino on the OrangePi PC Allwinner H3 (ARMv7 Cortex-A7 QuadCore) - Board, APS build
+
+display_msg Starting common servers...
+slogger -s 16384k
+pipe
+
+#######################################################################
+## UART driver
+## UART0 (0x01C28000) -> stdout
+#######################################################################
+display_msg Starting UART serial driver...
+devc-ser8250 -e -F -b115200 -c24000000/16 0x01C28000^2,32
+waitfor /dev/ser1
+reopen /dev/ser1
+
+#######################################################################
+## These env variables are inherited by all the programs which follow
+#######################################################################
+SYSNAME=nto
+TERM=qansi
+HOME=/
+PATH=:/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/opt/bin:/usr/photon/bin
+LD_LIBRARY_PATH=:/proc/boot:/lib:/usr/lib:/lib/dll:/opt/lib
+
+random -t
+
+#######################################################################
+## Network driver
+#######################################################################
+display_msg Starting Network driver...
+io-pkt-v4-hc-ksz -dsun8i
+ifconfig sun0 192.168.1.2/24 up
+
+[+session] sh &
+}
+
+# Redirect console messages
+[type=link] /bin/sh=/proc/boot/ksh
+[type=link] /dev/console=/dev/ser1
+[type=link] /tmp=/dev/shmem
+[type=link] /var/log=/tmp
+[type=link] /usr/tmp=/tmp
+[type=link] /bin/login=/proc/boot/login
+
+###########################################################################
+## Системные библиотеки
+###########################################################################
+libc.so
+libm.so
+libz.so
+libc.so.3
+[type=link] /lib/libc.so=/proc/boot/libc.so.3
+[type=link] /lib/libc.so.2=/proc/boot/libc.so.3
+[type=link] /lib/libc.so.3=/proc/boot/libc.so.3
+[type=link] /usr/lib/ldqnx.so.2=/proc/boot/libc.so.3
+
+###########################################################################
+## Библиотеки работы с диском и файловые системы
+###########################################################################
+fs-qnx4.so
+fs-qnx6.so
+libcam.so
+io-blk.so
+cam-disk.so
+fs-dos.so
+cam-cdrom.so
+fs-cd.so
+fs-udf.so
+
+###########################################################################
+## Драйверы USB и устройств ввода
+###########################################################################
+libhiddi.so
+libusbdi.so
+devu-ehci.so
+devu-ohci.so
+devh-usb.so
+
+###########################################################################
+## Сетевые драйверы
+###########################################################################
+devnp-shim.so
+libsocket.so
+lsm-qnet.so
+devnp-sun8i.so
+
+[data=c]
+#######################################################################
+## Драйверы последовательных портов
+#######################################################################
+devc-ser8250
+/bin/stty=stty
+
+#######################################################################
+## Драйверы ввода
+#######################################################################
+devu-kbd
+devu-mouse
+
+###########################################################################
+## Системные сервисы и утилиты
+###########################################################################
+ksh
+sh
+pipe
+mqueue
+cp
+mkdir
+ls
+pidin
+rm
+mv
+on
+uname
+slay
+sync
+mount
+umount
+shutdown
+less
+setconf
+getconf
+grep
+rtc
+date
+fdisk
+cat
+chown
+chmod
+use
+which
+dcheck
+usb
+pci
+devc-pty
+waitfor
+sloginfo
+sleep
+date
+
+## Добавлено для SOS-014
+aps
+
+###########################################################################
+## Менеджеры ресурсов: PCI, сеть, графика, аудио, драйвер диска и т.д.
+###########################################################################
+io-pkt-v4-hc-ksz
+io-usb
+io-hid
+usb
+devb-umass
+slogger
+
+###########################################################################
+## Сетевые утилиты
+###########################################################################
+fs-nfs3
+hostname
+ifconfig
+inetd
+ping
+telnetd
+ftpd
+nicinfo
+dhcp.client
+if_up
+netstat
+route
+random
+
+###########################################################################
+## Программы эксперимента SOS-014 (путь на хосте: HOSTDIR)
+###########################################################################
+[uid=0 gid=0 perms=0755] /opt/bin/critobs=HOSTDIR/critobs
+[uid=0 gid=0 perms=0755] /opt/bin/hog=HOSTDIR/hog
+[uid=0 gid=0 perms=0755] /opt/bin/tickinfo=HOSTDIR/tickinfo
+[uid=0 gid=0 perms=0755] /opt/bin/run_series.sh=HOSTDIR/run_series.sh
+[uid=0 gid=0 perms=0755] /opt/bin/board_plan.sh=HOSTDIR/board_plan.sh
+
+###########################################################################
+## END OF BUILD SCRIPT
+###########################################################################
